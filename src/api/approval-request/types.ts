@@ -1,4 +1,4 @@
-import type { WorkflowDefinition } from "#src/api/approval-workflow";
+import type { ParallelMode, WaitNode, WorkflowDefinition } from "#src/api/approval-workflow";
 import type { AttachmentEntity } from "#src/api/attachment";
 import type { SearchParamsBase } from "#src/api/service-base";
 import type { AttachmentConfig, FormField } from "#src/api/setting/request-type";
@@ -116,11 +116,65 @@ export interface SubmitUnit {
 	isOwn: boolean
 }
 
+export interface PreviewFlowApprover {
+	id: string
+	name: string
+	type: PrincipalType
+	user?: { id: string, fullName: string, avatar?: string, departmentName?: string }
+}
+
+export interface PreviewFlowStep {
+	nodeId: string
+	name?: string
+	type: string
+	approvers: PreviewFlowApprover[]
+	skipped?: boolean
+	error?: string
+	requireSignature?: boolean
+	/** Bước song song: tất cả cùng duyệt / một người là đủ */
+	mode?: ParallelMode
+	/** Bước người trình tự thêm */
+	custom?: boolean
+	/** Người trình được xóa bước / đổi người duyệt (quy trình cho phép sửa luồng + cờ của bước) */
+	canRemove?: boolean
+	canChangeApprover?: boolean
+	/** Người trình được sửa toàn bộ cấu hình bước */
+	canEditConfig?: boolean
+}
+
 export interface PreviewFlowResult {
-	workflow: { id: string, name: string, version: number } | null
+	workflow: { id: string, name: string, versionId?: string, version: number, allowRequesterEdit?: boolean } | null
+	/** Node bắt đầu — chèn bước lên đầu luồng là chèn sau node này */
+	startNodeId?: string
+	/** Luồng sẽ chạy (đã áp phần sửa của người trình) — vẽ sơ đồ */
+	definition?: WorkflowDefinition
+	/** Phần sửa luồng làm trên phiên bản quy trình khác (hoặc quy trình không còn cho sửa): luồng hiển thị là luồng gốc */
+	editsStale?: boolean
+	/** Phần sửa luồng không áp được (bước đã bị khóa…) */
+	editError?: { code: string, nodeId?: string, detail?: string }
 	path: string[]
-	steps: { nodeId: string, name?: string, type: string, approvers: { id: string, name: string, type: PrincipalType, user?: { id: string, fullName: string, avatar?: string, departmentName?: string } }[], skipped?: boolean, error?: string, requireSignature?: boolean }[]
+	steps: PreviewFlowStep[]
 	outcome: "approved" | "blocked"
+}
+
+/** Bước người trình thêm — đồng bộ backend flow-edits.ts */
+export interface FlowAddedStep {
+	/** custom_xxx */
+	id: string
+	/** Chèn ngay sau node này (bắt đầu / bước duyệt / bước thêm trước đó) */
+	after: string
+	/** Cấu hình đầy đủ như inspector màn thiết kế */
+	node: WaitNode
+}
+
+export interface FlowEdits {
+	/** Phiên bản quy trình lúc sửa */
+	versionId: string
+	added: FlowAddedStep[]
+	/** Bước gốc bị xóa */
+	removed: string[]
+	/** Bước gốc bị sửa: cấu hình đầy đủ; backend áp theo quyền (sửa cấu hình / chỉ đổi người duyệt) */
+	changes: { nodeId: string, node: WaitNode }[]
 }
 
 /** Người hoặc nhóm (principal) giữ / được giao task */
@@ -305,6 +359,8 @@ export interface ApprovalRequestDetail {
 	rounds?: RequestRoundFiles[]
 	workflow: { id: string, name: string, versionId: string, version: number } | null
 	definition: WorkflowDefinition | null
+	/** Phần người trình sửa luồng (chỉ trả cho người trình) */
+	flowEdits?: FlowEdits | null
 	tasks: ApprovalTaskItem[]
 	histories: ApprovalHistoryItem[]
 	/** Những người / nhóm được chia sẻ; thiếu khi backend chưa hỗ trợ */
@@ -363,5 +419,7 @@ export interface ApprovalRequestPayload {
 	attachments: string[]
 	/** Có gửi thì thay toàn bộ ô ký đặt sẵn của văn bản đang soạn; không gửi thì giữ nguyên */
 	signSlots?: SignSlot[]
+	/** Có gửi thì thay phần sửa luồng (null → bỏ sửa); không gửi thì giữ nguyên */
+	flowEdits?: FlowEdits | null
 	submit?: boolean
 }

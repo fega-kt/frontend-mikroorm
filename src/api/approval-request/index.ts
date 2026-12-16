@@ -10,6 +10,7 @@ import type {
 	ApprovalRequestSearchParams,
 	ApprovalSharePayload,
 	CreatableRequestType,
+	FlowEdits,
 	PreviewFlowResult,
 	RequestArchiveKind,
 	RequestFileCategory,
@@ -32,7 +33,8 @@ export class ApprovalRequestService extends CrudServiceBase<ApprovalRequestListI
 		return this.get<SubmitUnit[]>("submit-units", { ignoreLoading: true });
 	}
 
-	fetchPreview(data: { requestType: string, department?: string, payload: Record<string, unknown> }) {
+	/** `request`: phiếu đang sửa (bị trả lại thì xem theo phiên bản quy trình đã gắn); `flowEdits`: phần sửa luồng đang soạn */
+	fetchPreview(data: { requestType: string, department?: string, payload: Record<string, unknown>, request?: string, flowEdits?: FlowEdits | null }) {
 		return this.post<PreviewFlowResult>("preview", { json: data as never, ignoreLoading: true });
 	}
 

@@ -29,7 +29,27 @@ interface PanelProps<T extends WorkflowNode> {
 	disabled: boolean
 }
 
-const OPTION_KEYS: (keyof StepOptions)[] = ["allowDelegation", "skipIfRequester", "skipIfNoApprover", "requireRejectReason", "allowReturn", "emailGroup", "requireSignature"];
+interface WaitPanelProps<T extends WorkflowNode> extends PanelProps<T> {
+	/** Người trình sửa bước trên tờ trình: ẩn các cờ quyền của người trình (do admin quyết định) */
+	forRequester?: boolean
+}
+
+/** Cờ quyền của người trình — chỉ admin thấy */
+const REQUESTER_FLAG_KEYS = new Set<keyof StepOptions>(["requesterCanRemove", "requesterCanChangeApprover", "requesterCanEditConfig"]);
+
+const OPTION_KEYS: (keyof StepOptions)[] = [
+	"allowDelegation",
+	"skipIfRequester",
+	"skipIfNoApprover",
+	"requireRejectReason",
+	"allowReturn",
+	"emailGroup",
+	"requireSignature",
+	// Chỉ có tác dụng khi quy trình bật "Cho phép người trình sửa luồng"
+	"requesterCanRemove",
+	"requesterCanChangeApprover",
+	"requesterCanEditConfig",
+];
 
 /** Tên bước — dùng chung */
 function NameField() {
@@ -42,9 +62,10 @@ function NameField() {
 }
 
 /** Hạn xử lý + khi quá hạn + 4 tùy chọn của bước chờ duyệt */
-function SlaFields() {
+function SlaFields({ forRequester }: { forRequester?: boolean }) {
 	const { t } = useTranslation();
 	const { token } = theme.useToken();
+	const optionKeys = forRequester ? OPTION_KEYS.filter(key => !REQUESTER_FLAG_KEYS.has(key)) : OPTION_KEYS;
 	return (
 		<>
 			<div className="grid grid-cols-2 gap-3">
@@ -76,7 +97,7 @@ function SlaFields() {
 			</Form.Item>
 			<Typography.Text strong className="mb-2 block text-[13px]">{t("workflowDesigner.inspector.options")}</Typography.Text>
 			<div className="flex flex-col">
-				{OPTION_KEYS.map(key => (
+				{optionKeys.map(key => (
 					<div key={key} className="flex items-center justify-between gap-3 py-1.5" style={{ borderBottom: `1px solid ${token.colorSplit}` }}>
 						<span className="text-[13px]">{t(`workflowDesigner.inspector.opt.${key}`)}</span>
 						<Form.Item name={["options", key]} valuePropName="checked" noStyle>
@@ -115,7 +136,7 @@ function applySla<T extends ApprovalNode | ParallelNode>(node: T, v: SlaFormValu
 
 const trimName = (name?: string) => (name?.trim() ? name : undefined);
 
-export function ApprovalPanel({ node, disabled }: PanelProps<ApprovalNode>) {
+export function ApprovalPanel({ node, disabled, forRequester }: WaitPanelProps<ApprovalNode>) {
 	const { t } = useTranslation();
 	const updateNode = useDesigner(s => s.updateNode);
 	const [form] = Form.useForm();
@@ -172,14 +193,14 @@ export function ApprovalPanel({ node, disabled }: PanelProps<ApprovalNode>) {
 					</Form.Item>
 				)}
 				{approverType === ApproverType.DepartmentLeader && <DepartmentLeaderFields disabled={disabled} />}
-				<SlaFields />
+				<SlaFields forRequester={forRequester} />
 			</Form>
 			<StepNotifications node={node} disabled={disabled} />
 		</>
 	);
 }
 
-export function ParallelPanel({ node, disabled }: PanelProps<ParallelNode>) {
+export function ParallelPanel({ node, disabled, forRequester }: WaitPanelProps<ParallelNode>) {
 	const { t } = useTranslation();
 	const updateNode = useDesigner(s => s.updateNode);
 
@@ -221,7 +242,7 @@ export function ParallelPanel({ node, disabled }: PanelProps<ParallelNode>) {
 				<Form.Item label={t("workflowDesigner.inspector.approvers")} required>
 					<ApproverListField name="approvers" addText={t("workflowDesigner.actions.addApprover")} disabled={disabled} />
 				</Form.Item>
-				<SlaFields />
+				<SlaFields forRequester={forRequester} />
 			</Form>
 			<StepNotifications node={node} disabled={disabled} />
 		</>

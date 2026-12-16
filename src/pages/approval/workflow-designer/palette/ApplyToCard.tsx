@@ -15,6 +15,7 @@ interface ApplyToValues {
 	department?: { id: string, name: string } | null
 	priority?: number | null
 	isActive?: boolean
+	allowRequesterEdit?: boolean
 }
 
 /** "Áp dụng cho": loại đơn (chỉ đọc), phòng ban, ưu tiên, kích hoạt — lưu bằng fetchUpdate */
@@ -30,6 +31,7 @@ export function ApplyToCard({ detail, disabled, onSaved }: ApplyToCardProps) {
 		department: detail.department,
 		priority: detail.priority,
 		isActive: detail.isActive,
+		allowRequesterEdit: !!detail.allowRequesterEdit,
 	};
 
 	const onFinish = async (values: ApplyToValues) => {
@@ -39,6 +41,7 @@ export function ApplyToCard({ detail, disabled, onSaved }: ApplyToCardProps) {
 				department: values.department?.id ?? null,
 				priority: values.priority ?? 0,
 				isActive: !!values.isActive,
+				allowRequesterEdit: !!values.allowRequesterEdit,
 			});
 			message.success(t("workflowDesigner.messages.settingsSaved"));
 			setChanged(false);
@@ -77,6 +80,15 @@ export function ApplyToCard({ detail, disabled, onSaved }: ApplyToCardProps) {
 				<div className="flex items-center justify-between">
 					<span className="text-[13px]">{t("workflowDesigner.applyTo.active")}</span>
 					<Form.Item name="isActive" valuePropName="checked" noStyle>
+						<Switch size="small" />
+					</Form.Item>
+				</div>
+				{/* Có hiệu lực ngay (không cần xuất bản); quyền xóa / đổi người duyệt từng bước theo tùy chọn của bước */}
+				<div className="mt-2.5 flex items-center justify-between gap-3">
+					<span className="text-[13px]">
+						{t("approval.workflow.allowRequesterEdit")}
+					</span>
+					<Form.Item name="allowRequesterEdit" valuePropName="checked" noStyle>
 						<Switch size="small" />
 					</Form.Item>
 				</div>

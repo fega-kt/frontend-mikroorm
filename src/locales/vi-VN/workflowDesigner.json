@@ -183,7 +183,10 @@
 			"requireRejectReason": "Bắt buộc ghi lý do khi từ chối",
 			"allowReturn": "Cho phép trả lại để bổ sung",
 			"emailGroup": "Gửi email cho cả nhóm (nhóm cùng xử lý; mặc định chỉ thông báo trong ứng dụng)",
-			"requireSignature": "Bắt buộc ký số văn bản tờ trình (Ký và duyệt)"
+			"requireSignature": "Bắt buộc ký số văn bản tờ trình (Ký và duyệt)",
+			"requesterCanRemove": "Người trình được xóa bước này (khi quy trình cho sửa luồng)",
+			"requesterCanChangeApprover": "Người trình được đổi người duyệt bước này (khi quy trình cho sửa luồng)",
+			"requesterCanEditConfig": "Người trình được sửa toàn bộ cấu hình bước này (khi quy trình cho sửa luồng)"
 		},
 		"mode": "Cách duyệt",
 		"approvers": "Người duyệt",

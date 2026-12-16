@@ -55,6 +55,8 @@ export interface ApprovalWorkflowDetail {
 	description?: string
 	priority: number
 	isActive: boolean
+	/** Người trình được sửa luồng duyệt của phiếu */
+	allowRequesterEdit?: boolean
 	updatedAt: string
 	requestType: { id: string, code: string, name: string, formSchema: FormField[] }
 	department: { id: string, name: string } | null
@@ -70,6 +72,7 @@ export interface ApprovalWorkflowPayload {
 	department?: string | null
 	priority?: number
 	isActive?: boolean
+	allowRequesterEdit?: boolean
 }
 
 /** Mã lỗi validate graph — đồng bộ với backend validate-graph.ts */

@@ -21,6 +21,7 @@ interface FormValues {
 	department?: { id: string, name?: string } | null
 	priority: number
 	isActive: boolean
+	allowRequesterEdit: boolean
 }
 
 let guard: ((res?: { isChange: boolean, id?: string }) => void) | undefined;
@@ -46,6 +47,7 @@ export function Detail({ ref }: { ref: React.Ref<DetailRef> }) {
 					department: detail.department,
 					priority: detail.priority,
 					isActive: detail.isActive,
+					allowRequesterEdit: detail.allowRequesterEdit ?? false,
 				});
 			}
 			return new Promise((resolve) => {
@@ -66,7 +68,7 @@ export function Detail({ ref }: { ref: React.Ref<DetailRef> }) {
 			open={open}
 			width={560}
 			title={t(editingId ? "approval.workflow.edit" : "approval.workflow.add")}
-			initialValues={{ priority: 0, isActive: true }}
+			initialValues={{ priority: 0, isActive: true, allowRequesterEdit: false }}
 			modalProps={{ destroyOnHidden: true, onCancel: () => close() }}
 			onFinish={async (values) => {
 				const payload = {
@@ -76,6 +78,7 @@ export function Detail({ ref }: { ref: React.Ref<DetailRef> }) {
 					department: values.department?.id ?? null,
 					priority: values.priority ?? 0,
 					isActive: values.isActive,
+					allowRequesterEdit: values.allowRequesterEdit ?? false,
 				};
 				const res = editingId
 					? await approvalWorkflowService.fetchUpdate(editingId, payload)
@@ -105,6 +108,11 @@ export function Detail({ ref }: { ref: React.Ref<DetailRef> }) {
 				<ProFormDigit name="priority" label={t("approval.workflow.priority")} tooltip={t("approval.workflow.priorityTip")} min={0} max={1000} fieldProps={{ precision: 0 }} />
 				<ProFormSwitch name="isActive" label={t("approval.workflow.isActive")} />
 			</div>
+			<ProFormSwitch
+				name="allowRequesterEdit"
+				label={t("approval.workflow.allowRequesterEdit")}
+				tooltip={t("approval.workflow.allowRequesterEditTip")}
+			/>
 			<ProFormTextArea name="description" label={t("approval.workflow.description")} fieldProps={{ maxLength: 1000, rows: 3 }} />
 		</ModalForm>
 	);
