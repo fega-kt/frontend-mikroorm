@@ -1,4 +1,4 @@
-import type { ApprovalRequestDetail, CreatableRequestType, PreviewFlowResult, SignSlot } from "#src/api/approval-request";
+import type { ApprovalRequestDetail, CreatableRequestType, FlowEdits, PreviewFlowResult, SignSlot } from "#src/api/approval-request";
 import type { AttachmentEntity } from "#src/api/attachment";
 import type { AttachmentConfig } from "#src/api/setting/request-type/types";
 import type { AttachmentUploadRef } from "#src/components/attachment-upload";
@@ -9,7 +9,7 @@ import { BasicContent } from "#src/components/basic-content";
 import { PeoplePicker } from "#src/components/people-picker";
 import { approvalRequestPath } from "#src/router/extra-info";
 import { useUserStore } from "#src/store/user";
-import { ApartmentOutlined, CopyOutlined, EllipsisOutlined, FileTextOutlined, HistoryOutlined, InfoCircleOutlined, SaveOutlined, SendOutlined } from "@ant-design/icons";
+import { ApartmentOutlined, CopyOutlined, EllipsisOutlined, FileTextOutlined, HistoryOutlined, InfoCircleOutlined, NodeIndexOutlined, SaveOutlined, SendOutlined } from "@ant-design/icons";
 import { useDebounceFn, useRequest } from "ahooks";
 import { Alert, App, Button, Descriptions, Dropdown, Form, Input, Radio, Result, Select, Tabs, Tag, theme, Typography } from "antd";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -26,6 +26,7 @@ import { collectUserNames } from "../lib/progress";
 import { PRIORITIES, PRIORITY_META } from "../lib/status";
 import { HistoryTimeline } from "../request-detail/components/history-timeline";
 import { FileBlock } from "./components/file-block";
+import { FlowEditor } from "./components/flow-editor";
 import { FlowPreview } from "./components/flow-preview";
 import { NumberedCard } from "./components/numbered-card";
 import { RequestHeaderMeta, ReturnedNotice } from "./components/request-status-info";
@@ -97,6 +98,10 @@ export default function ApprovalRequestForm({ id: idProp, initialDetail, onExit 
 	const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
 	const [preview, setPreview] = useState<PreviewFlowResult | null>(null);
 	const [previewLoading, setPreviewLoading] = useState(false);
+	// Người trình sửa luồng duyệt (quy trình cho phép), lưu cùng phiếu. Chưa sửa trên form (undefined) → phần sửa đã lưu của phiếu
+	const [flowEditsDraft, setFlowEdits] = useState<FlowEdits | null>();
+	const [activeTab, setActiveTab] = useState("info");
+	const flowEdits = flowEditsDraft === undefined ? (existing?.flowEdits ?? null) : flowEditsDraft;
 	const documentsRef = useRef<AttachmentUploadRef>(null);
 	const attachmentsRef = useRef<AttachmentUploadRef>(null);
 	const [signSlotsOpen, setSignSlotsOpen] = useState(false);
@@ -185,11 +190,19 @@ export default function ApprovalRequestForm({ id: idProp, initialDetail, onExit 
 		}
 		setPreviewLoading(true);
 		try {
-			setPreview(await approvalRequestService.fetchPreview({
+			const result = await approvalRequestService.fetchPreview({
 				requestType: selectedType.id,
 				department,
 				payload: formValuesToPayload(fields, form.getFieldValue("payload") ?? {}),
-			}));
+				request: existing?.id,
+				flowEdits,
+			});
+			setPreview(result);
+			// Phần sửa luồng làm trên quy trình / phiên bản khác (đổi đơn vị trình, quy trình vừa phát hành bản mới…): bỏ, người trình sửa lại
+			if (result.editsStale && flowEdits) {
+				setFlowEdits(null);
+				message.warning(t("approval.flowEdit.stale"));
+			}
 		}
 		catch {
 			setPreview(null);
@@ -200,7 +213,7 @@ export default function ApprovalRequestForm({ id: idProp, initialDetail, onExit 
 	}, { wait: 500 });
 	useEffect(() => {
 		refreshPreview();
-	}, [selectedType?.id, department, payloadValues, refreshPreview]);
+	}, [selectedType?.id, department, payloadValues, flowEdits, refreshPreview]);
 
 	// Đặt sẵn vị trí ký: các bước bắt buộc ký của luồng dự kiến + văn bản PDF đã lưu của tờ trình (tệp mới chọn chưa lên storage thì chưa xem được)
 	const signingSteps = useMemo(
@@ -257,6 +270,7 @@ export default function ApprovalRequestForm({ id: idProp, initialDetail, onExit 
 				department: values.department,
 				documents: files.documents.map(a => a.id),
 				attachments: files.attachments.map(a => a.id),
+				flowEdits,
 			};
 			let requestId = existing?.id;
 			if (requestId) {
@@ -367,6 +381,8 @@ export default function ApprovalRequestForm({ id: idProp, initialDetail, onExit 
 
 				{/* Tab theo chế độ: sửa có Thông tin (form + tệp + luồng dự kiến) · Lịch sử; tạo mới chỉ có một nội dung nên ẩn thanh tab */}
 				<Tabs
+					activeKey={activeTab}
+					onChange={setActiveTab}
 					renderTabBar={existing ? undefined : () => <span />}
 					tabBarStyle={{ margin: 0 }}
 					items={[
@@ -556,7 +572,14 @@ export default function ApprovalRequestForm({ id: idProp, initialDetail, onExit 
 												<h2 className="m-0 text-base font-semibold">{t("approval.flow.title")}</h2>
 											</div>
 											<div className="p-5">
-												<FlowPreview preview={preview} loading={previewLoading} empty={!selectedType} />
+												<FlowPreview
+													preview={preview}
+													loading={previewLoading}
+													empty={!selectedType}
+													edits={flowEdits}
+													onEditFlow={existing && editable ? () => setActiveTab("progress") : undefined}
+													saveFirst={!existing}
+												/>
 											</div>
 										</section>
 
@@ -588,6 +611,26 @@ export default function ApprovalRequestForm({ id: idProp, initialDetail, onExit 
 								</div>
 							),
 						},
+						// Sơ đồ luồng sẽ chạy — sửa luồng ngay trên sơ đồ (quy trình cho phép); chỉ dựng khi mở tab để sơ đồ tự căn khung
+						...(existing && selectedType?.hasWorkflow
+							? [{
+								key: "progress",
+								label: tabLabel(<NodeIndexOutlined />, t("approval.detail.progress")),
+								destroyOnHidden: true,
+								children: (
+									<div className="pt-1">
+										<NumberedCard title={t("approval.detail.progress")}>
+											<FlowEditor
+												preview={preview}
+												loading={previewLoading}
+												fields={displayFields}
+												edit={editable ? { value: flowEdits, onChange: setFlowEdits } : undefined}
+											/>
+										</NumberedCard>
+									</div>
+								),
+							}]
+							: []),
 						...(existing
 							? [{
 								key: "history",

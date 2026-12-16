@@ -1,7 +1,8 @@
-import type { PreviewFlowResult } from "#src/api/approval-request";
+import type { FlowEdits, PreviewFlowResult } from "#src/api/approval-request";
+import { ParallelMode } from "#src/api/approval-workflow";
 import { PrincipalPicker } from "#src/components/principal-picker";
-import { CheckOutlined, SendOutlined } from "@ant-design/icons";
-import { Alert, Skeleton, theme, Typography } from "antd";
+import { CheckOutlined, EditOutlined, SendOutlined } from "@ant-design/icons";
+import { Alert, Button, Skeleton, Tag, theme, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 
 const { Text } = Typography;
@@ -11,10 +12,16 @@ interface FlowPreviewProps {
 	loading?: boolean
 	/** Chưa chọn loại tờ trình */
 	empty?: boolean
+	/** Phần người trình sửa luồng — đánh dấu bước đã đổi người duyệt */
+	edits?: FlowEdits | null
+	/** Phiếu đã lưu và sửa được: mở tab sơ đồ để sửa luồng */
+	onEditFlow?: () => void
+	/** Phiếu mới chưa lưu: nhắc lưu nháp để sửa luồng */
+	saveFirst?: boolean
 }
 
-/** Luồng phê duyệt dự kiến: các bước + người duyệt, bước bỏ qua hiện mờ */
-export function FlowPreview({ preview, loading, empty }: FlowPreviewProps) {
+/** Luồng phê duyệt dự kiến (chỉ xem): các bước + người duyệt, bước bỏ qua hiện mờ; sửa luồng ở tab "Sơ đồ tiến trình" */
+export function FlowPreview({ preview, loading, empty, edits, onEditFlow, saveFirst }: FlowPreviewProps) {
 	const { t } = useTranslation();
 	const { token } = theme.useToken();
 
@@ -25,6 +32,8 @@ export function FlowPreview({ preview, loading, empty }: FlowPreviewProps) {
 	if (!preview?.workflow)
 		return <Alert type="info" showIcon message={t("approval.messages.noWorkflow")} />;
 
+	const changed = new Set((edits?.changes ?? []).map(change => change.nodeId));
+	const editable = !!preview.workflow.allowRequesterEdit;
 	const dot = (content: React.ReactNode, style: React.CSSProperties) => (
 		<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold" style={style}>{content}</span>
 	);
@@ -60,6 +69,8 @@ export function FlowPreview({ preview, loading, empty }: FlowPreviewProps) {
 							<div className="flex min-w-0 flex-col gap-0.5 pb-4">
 								<span className="font-semibold" style={{ color: step.skipped ? token.colorTextTertiary : undefined }}>
 									{step.name || t(`workflowDesigner.nodeTypes.${step.type}`)}
+									{step.custom && <Tag className="!ml-2" color="blue">{t("approval.flowEdit.custom")}</Tag>}
+									{changed.has(step.nodeId) && <Tag className="!ml-2" color="orange">{t("approval.flowEdit.changed")}</Tag>}
 								</span>
 								{step.skipped && (
 									<span className="self-start rounded px-2 py-0.5 text-xs" style={{ background: token.colorFillTertiary, color: token.colorTextSecondary }}>
@@ -79,6 +90,11 @@ export function FlowPreview({ preview, loading, empty }: FlowPreviewProps) {
 										))}
 									</div>
 								)}
+								{!step.skipped && step.approvers.length > 1 && step.mode && (
+									<Text type="secondary" className="text-xs">
+										{t(step.mode === ParallelMode.Any ? "approval.flowEdit.modeAny" : "approval.flowEdit.modeAll")}
+									</Text>
+								)}
 								{blocked && <Text type="danger" className="text-xs">{t("approval.flow.noApprover")}</Text>}
 							</div>
 						</li>
@@ -91,6 +107,12 @@ export function FlowPreview({ preview, loading, empty }: FlowPreviewProps) {
 					<div className="font-semibold">{t(preview.outcome === "approved" ? "approval.flow.done" : "approval.flow.blocked")}</div>
 				</li>
 			</ol>
+			{editable && onEditFlow && (
+				<Button className="mt-4" block icon={<EditOutlined />} onClick={onEditFlow}>{t("approval.flowEdit.openEditor")}</Button>
+			)}
+			{editable && saveFirst && (
+				<Text type="secondary" className="mt-4 text-xs">{t("approval.flowEdit.saveFirst")}</Text>
+			)}
 		</div>
 	);
 }

@@ -94,6 +94,12 @@ export interface StepOptions {
 	emailGroup: boolean
 	/** Bắt buộc ký số "Văn bản tờ trình": chỉ duyệt bằng "Ký và duyệt"; không tự duyệt khi quá hạn, không duyệt hàng loạt */
 	requireSignature?: boolean
+	/** Quy trình cho người trình sửa luồng: người trình được xóa bước này */
+	requesterCanRemove?: boolean
+	/** Quy trình cho người trình sửa luồng: người trình được đổi người duyệt của bước này */
+	requesterCanChangeApprover?: boolean
+	/** Quy trình cho người trình sửa luồng: người trình được sửa toàn bộ cấu hình bước này */
+	requesterCanEditConfig?: boolean
 }
 
 interface NodeBase {
@@ -187,6 +193,9 @@ export const DEFAULT_STEP_OPTIONS: StepOptions = {
 	groupMode: GroupMode.Shared,
 	emailGroup: false,
 	requireSignature: false,
+	requesterCanRemove: false,
+	requesterCanChangeApprover: false,
+	requesterCanEditConfig: false,
 };
 
 /** Bước thông báo có gửi cho người trình không (tương thích định nghĩa cũ chưa có cờ) — đồng bộ backend */
