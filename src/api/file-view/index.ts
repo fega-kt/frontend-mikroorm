@@ -50,6 +50,8 @@ export interface FileViewDescriptor {
 	maxPreviewSize?: number
 	/** kind = pdf | image | video | audio: đường dẫn stream (cộng với base URL của backend xử lý ngữ cảnh) */
 	streamPath?: string
+	/** Dung lượng chính xác của object được stream (bản xem PDF có thể khác tệp gốc); backend cũ / bản xem cũ thì không có */
+	streamSize?: number
 	/** kind = office: địa chỉ Document Server để tải api.js */
 	documentServerUrl?: string
 	/** kind = office: cấu hình trình soạn thảo đã ký JWT */

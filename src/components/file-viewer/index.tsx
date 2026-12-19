@@ -30,8 +30,11 @@ declare global {
 	}
 }
 
-/** pdf.js khá nặng: chỉ tải khi mở PDF */
-const PdfView = lazy(() => import("./pdf/pdf-view").then(module => ({ default: module.PdfView })));
+/** pdf.js khá nặng: chỉ tải khi mở PDF — gọi sớm (lúc bấm xem) để tải song song với việc hỏi backend */
+const loadPdfView = () => import("./pdf/pdf-view");
+const PdfView = lazy(() => loadPdfView().then(module => ({ default: module.PdfView })));
+
+const isPdfName = (filename: string) => filename.toLowerCase().endsWith(".pdf");
 
 const scriptCache = new Map<string, Promise<void>>();
 
@@ -111,7 +114,14 @@ function FileViewBody({ target, descriptor, onDownload }: FileViewBodyProps) {
 	if (descriptor.kind === FileViewKind.Pdf && streamUrl) {
 		return (
 			<Suspense fallback={<div className="flex h-full items-center justify-center"><Spin /></div>}>
-				<PdfView streamUrl={streamUrl} size={descriptor.size} refreshUrl={refreshStreamUrl} onDownload={onDownload} />
+				<PdfView
+					streamUrl={streamUrl}
+					size={descriptor.size}
+					streamSize={descriptor.streamSize}
+					cacheKey={`${target.fileId}:view`}
+					refreshUrl={refreshStreamUrl}
+					onDownload={onDownload}
+				/>
 			</Suspense>
 		);
 	}
@@ -162,6 +172,7 @@ export function PdfFileView({ target, renderPageOverlay, focusPage, onLoad, asPd
 
 	useEffect(() => {
 		let cancelled = false;
+		void loadPdfView().catch(() => undefined);
 		(asPdf
 			? fileViewService.fetchPdfView(target.contextType, target.fileId)
 			: fileViewService.fetchView(target.contextType, target.fileId))
@@ -187,6 +198,8 @@ export function PdfFileView({ target, renderPageOverlay, focusPage, onLoad, asPd
 			<PdfView
 				streamUrl={fileViewService.buildStreamUrl(target.contextType, descriptor.streamPath!)}
 				size={descriptor.size}
+				streamSize={descriptor.streamSize}
+				cacheKey={`${target.fileId}:${asPdf ? "pdf" : "view"}`}
 				refreshUrl={refreshStreamUrl}
 				onDownload={download}
 				renderPageOverlay={renderPageOverlay}
@@ -237,6 +250,9 @@ export function FileViewer({ target, onClose }: FileViewerProps) {
 		if (!target)
 			return;
 		let cancelled = false;
+		// Tải trình xem PDF song song với việc hỏi backend, không chờ nối tiếp
+		if (isPdfName(target.filename))
+			void loadPdfView().catch(() => undefined);
 		const loadingKey = `file-view-${target.fileId}`;
 		// Chỉ báo "đang mở" khi phản hồi chậm, phản hồi nhanh thì không nháy thông báo
 		const loadingTimer = setTimeout(() => {
