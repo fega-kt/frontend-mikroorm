@@ -25,6 +25,8 @@ interface PdfPageProps {
 	highlight?: string
 	/** Báo kích thước thật của trang khi tải xong (trang trong một file có thể khác khổ) */
 	onSize?: (pageNumber: number, size: PageSize) => void
+	/** Đã vẽ xong canvas (chưa gồm lớp chữ) */
+	onRendered?: (pageNumber: number) => void
 	className?: string
 	style?: CSSProperties
 }
@@ -48,13 +50,15 @@ function markMatches(container: HTMLElement | null, term: string | undefined) {
 }
 
 /** Một trang PDF: canvas + lớp chữ, chỉ vẽ khi `active` (đang ở gần vùng nhìn) */
-export function PdfPage({ doc, pageNumber, scale, rotation, size, active, withText, highlight, onSize, className, style }: PdfPageProps) {
+export function PdfPage({ doc, pageNumber, scale, rotation, size, active, withText, highlight, onSize, onRendered, className, style }: PdfPageProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const textRef = useRef<HTMLDivElement>(null);
 	const highlightRef = useRef(highlight);
 	highlightRef.current = highlight;
 	const onSizeRef = useRef(onSize);
 	onSizeRef.current = onSize;
+	const onRenderedRef = useRef(onRendered);
+	onRenderedRef.current = onRendered;
 
 	useEffect(() => {
 		const canvas = canvasRef.current;
@@ -83,6 +87,8 @@ export function PdfPage({ doc, pageNumber, scale, rotation, size, active, withTe
 			canvas.height = Math.floor(viewport.height * ratio);
 			task = page.render({ canvas, viewport, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0] });
 			await task.promise;
+			if (!cancelled)
+				onRenderedRef.current?.(pageNumber);
 			const layer = textRef.current;
 			if (cancelled || !withText || !layer)
 				return;

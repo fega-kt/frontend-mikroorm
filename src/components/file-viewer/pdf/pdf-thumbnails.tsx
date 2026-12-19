@@ -14,10 +14,12 @@ interface PdfThumbnailsProps {
 	currentPage: number
 	sizeOf: (pageNumber: number) => PageSize
 	onSelect: (pageNumber: number) => void
+	/** false: giữ chỗ nhưng chưa vẽ — nhường băng thông cho trang đang xem lúc mới mở */
+	enabled?: boolean
 }
 
 /** Cột ảnh thu nhỏ các trang: chỉ vẽ ảnh nằm trong vùng nhìn của cột, trang đang xem viền xanh */
-export function PdfThumbnails({ doc, rotation, currentPage, sizeOf, onSelect }: PdfThumbnailsProps) {
+export function PdfThumbnails({ doc, rotation, currentPage, sizeOf, onSelect, enabled = true }: PdfThumbnailsProps) {
 	const { token } = theme.useToken();
 	const [root, setRoot] = useState<HTMLDivElement | null>(null);
 	const near = useNearPages(root, doc.numPages, "400px 0px");
@@ -55,7 +57,7 @@ export function PdfThumbnails({ doc, rotation, currentPage, sizeOf, onSelect }: 
 							scale={THUMB_WIDTH / size.width}
 							rotation={rotation}
 							size={size}
-							active={near.has(pageNumber)}
+							active={enabled && near.has(pageNumber)}
 							className="rounded-sm"
 							style={{
 								outline: active ? `2px solid ${token.colorPrimary}` : `1px solid ${token.colorBorderSecondary}`,

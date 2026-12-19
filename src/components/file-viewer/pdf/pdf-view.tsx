@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { ViewFallback } from "../view-fallback";
 import { PdfPage } from "./pdf-page";
 import { PdfThumbnails } from "./pdf-thumbnails";
-import { openRangeTransport } from "./range-transport";
+import { openRangeTransport, RANGE_CHUNK_BYTES } from "./range-transport";
 import { useNearPages } from "./use-near-pages";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -38,8 +38,8 @@ const MIN_SCALE = 0.25;
 const MAX_SCALE = 5;
 /** Khoảng đệm quanh trang trong vùng cuộn (px) */
 const PAD = 24;
-/** Mỗi lần pdf.js xin thêm dữ liệu, tải tối thiểu chừng này byte */
-const RANGE_CHUNK_BYTES = 256 * 1024;
+/** Chưa vẽ xong trang đang xem sau chừng này (ms) thì vẫn bật các trang lân cận và ảnh thu nhỏ */
+const PRIORITY_FALLBACK_MS = 4000;
 /** Khổ A4 dọc — dùng tạm cho trang chưa tải (trước khi biết trang 1) */
 const A4: PageSize = { width: 595, height: 842 };
 
@@ -58,6 +58,10 @@ interface PdfViewProps {
 	streamUrl: string
 	/** Dung lượng tệp (byte) để biết đoạn đầu cần tải */
 	size: number
+	/** Dung lượng chính xác của object được stream (bản xem có thể khác tệp gốc): có thì tải trước đoạn cuối và cache được */
+	streamSize?: number
+	/** Khóa cache các đoạn đã tải (vd `${fileId}:view`) — mở lại cùng tệp trong phiên không phải tải lại */
+	cacheKey?: string
 	/** Token stream hết hạn khi xem lâu: xin URL mới */
 	refreshUrl: () => Promise<string>
 	onDownload: () => Promise<void> | void
@@ -73,7 +77,7 @@ interface PdfViewProps {
  * Xem PDF bằng pdf.js: chỉ tải các đoạn byte của trang đang xem (Range) và chỉ vẽ trang gần vùng nhìn,
  * nên tệp lớn cũng hiện trang đầu gần như ngay. Có ảnh thu nhỏ, zoom, xoay, nhảy trang, tìm chữ.
  */
-export function PdfView({ streamUrl, size, refreshUrl, onDownload, renderPageOverlay, focusPage, onLoad }: PdfViewProps) {
+export function PdfView({ streamUrl, size, streamSize, cacheKey, refreshUrl, onDownload, renderPageOverlay, focusPage, onLoad }: PdfViewProps) {
 	const { t } = useTranslation();
 	const { token } = theme.useToken();
 	const { message } = App.useApp();
@@ -116,7 +120,8 @@ export function PdfView({ streamUrl, size, refreshUrl, onDownload, renderPageOve
 				},
 				onProgress: (loaded, total) => !cancelled && setProgress({ loaded, total }),
 				onError: () => !cancelled && setFailed(true),
-			}, size);
+				cacheKey,
+			}, size, streamSize);
 			if (cancelled)
 				return;
 			task = getDocument({
@@ -183,6 +188,17 @@ export function PdfView({ streamUrl, size, refreshUrl, onDownload, renderPageOve
 	}, [scale, rotation, scroller]);
 
 	const near = useNearPages(scroller, doc?.numPages ?? 0, "1200px 0px");
+
+	// Lúc mới mở chỉ vẽ trang đang xem: các trang lân cận và ảnh thu nhỏ chờ trang này vẽ xong
+	// (cùng lúc xin chục trang thì trang đầu phải xếp hàng chờ băng thông)
+	const [firstPainted, setFirstPainted] = useState(false);
+	const onPageRendered = useCallback(() => setFirstPainted(true), []);
+	useEffect(() => {
+		if (!doc || firstPainted)
+			return;
+		const timer = setTimeout(() => setFirstPainted(true), PRIORITY_FALLBACK_MS);
+		return () => clearTimeout(timer);
+	}, [doc, firstPainted]);
 
 	const goToPage = useCallback((pageNumber: number) => {
 		if (!doc || !scroller)
@@ -352,10 +368,11 @@ export function PdfView({ streamUrl, size, refreshUrl, onDownload, renderPageOve
 							scale={scale}
 							rotation={rotation}
 							size={sizeOf(pageNumber)}
-							active={near.has(pageNumber)}
+							active={near.has(pageNumber) && (firstPainted || pageNumber === currentPage)}
 							withText
 							highlight={highlight}
 							onSize={onPageSize}
+							onRendered={firstPainted ? undefined : onPageRendered}
 						/>
 						{renderPageOverlay && (
 							<div className="absolute inset-0 z-10">
@@ -408,7 +425,7 @@ export function PdfView({ streamUrl, size, refreshUrl, onDownload, renderPageOve
 
 			<div className="flex min-h-0 flex-1">
 				{doc && showThumbs && !isMobile && (
-					<PdfThumbnails doc={doc} rotation={rotation} currentPage={currentPage} sizeOf={sizeOf} onSelect={goToPage} />
+					<PdfThumbnails doc={doc} rotation={rotation} currentPage={currentPage} sizeOf={sizeOf} onSelect={goToPage} enabled={firstPainted} />
 				)}
 				<div className="relative min-w-0 flex-1">
 					<div ref={setScroller} onScroll={onScroll} className="absolute inset-0 overflow-auto" style={{ background: token.colorBgLayout }}>
