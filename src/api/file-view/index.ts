@@ -48,7 +48,10 @@ export interface FileViewDescriptor {
 	reason?: FileViewUnavailableReason
 	/** reason = too-large: ngưỡng xem trước (byte) */
 	maxPreviewSize?: number
-	/** kind = pdf | image | video | audio: đường dẫn stream (cộng với base URL của backend xử lý ngữ cảnh) */
+	/**
+	 * kind = pdf | image | video | audio: đường dẫn stream (cộng với base URL của backend xử lý ngữ cảnh),
+	 * hoặc URL tuyệt đối tới Worker stream tại edge
+	 */
 	streamPath?: string
 	/** Dung lượng chính xác của object được stream (bản xem PDF có thể khác tệp gốc); backend cũ / bản xem cũ thì không có */
 	streamSize?: number
@@ -147,8 +150,13 @@ export const fileViewService = {
 		catch {}
 	},
 
-	/** URL đầy đủ để trình xem PDF, thẻ img/video/audio đọc tệp từ đường dẫn stream backend trả về */
+	/**
+	 * URL đầy đủ để trình xem PDF, thẻ img/video/audio đọc tệp từ đường dẫn stream backend trả về.
+	 * Backend đã cấu hình Worker stream tại edge thì trả sẵn URL tuyệt đối: dùng nguyên.
+	 */
 	buildStreamUrl(contextType: FileContextType, streamPath: string) {
+		if (/^https?:\/\//i.test(streamPath))
+			return streamPath;
 		return `${BASE_URL[CONTEXT_SERVICE[contextType]].replace(/\/+$/, "")}${streamPath}`;
 	},
 };
